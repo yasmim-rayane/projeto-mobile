@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state/agro_controller.dart';
+import '../widgets/agro_logo.dart';
 import 'cadastro_page.dart';
 
 /// Tela de autenticação com validação de formulário e feedback de erros.
@@ -53,6 +54,8 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
@@ -69,34 +72,24 @@ class _LoginPageState extends State<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(
-                        Icons.agriculture_rounded,
-                        size: 64,
-                        color: Color(0xFF1B5E20),
+                      const Center(
+                        child: AgroLogo(size: 86, showText: true),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'AgroCampo',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B5E20),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(
                         'Acompanhamento de talhões, plantio, ocorrências e alertas',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade700,
+                          fontSize: 13.5,
+                          color: isDark
+                              ? Colors.grey.shade400
+                              : const Color(0xFF4F6352),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(18),
+                          padding: const EdgeInsets.all(20),
                           child: Form(
                             key: _formKey,
                             child: Column(
@@ -198,18 +191,22 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 14),
                       if (!isRemote)
                         Card(
-                          color: const Color(0xFFE8F5E9),
+                          color: isDark
+                              ? const Color(0xFF1A2B1F)
+                              : const Color(0xFFE8F5E9),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Modo Demonstração Local (sem SUPABASE_URL)',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
-                                    color: Color(0xFF1B5E20),
+                                    color: isDark
+                                        ? const Color(0xFF81C784)
+                                        : const Color(0xFF1B5E20),
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -258,7 +255,9 @@ class _LoginPageState extends State<LoginPage> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: Colors.grey.shade700,
+                            color: isDark
+                                ? Colors.grey.shade400
+                                : const Color(0xFF1565C0),
                           ),
                         ),
                     ],

@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/permission_service.dart';
 import '../state/agro_controller.dart';
+import '../widgets/agro_logo.dart';
+import '../widgets/agro_theme.dart';
 import '../widgets/status_badge.dart';
 
-/// Tela de perfil exibindo usuário logado, modo de persistência e permissões.
+/// Tela de perfil exibindo usuário logado, configurações de tema, modo de persistência e permissões.
 class PerfilPage extends StatelessWidget {
   const PerfilPage({super.key, required this.controller});
 
@@ -17,9 +19,17 @@ class PerfilPage extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Perfil e Permissões'),
+        title: const Row(
+          children: [
+            AgroLogo(size: 26, showText: false),
+            SizedBox(width: 10),
+            Text('Perfil e Configurações'),
+          ],
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -29,13 +39,17 @@ class PerfilPage extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               child: Column(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 36,
-                    backgroundColor: Color(0xFFE8F5E9),
+                    backgroundColor: isDark
+                        ? const Color(0xFF233829)
+                        : const Color(0xFFE8F5E9),
                     child: Icon(
                       Icons.person,
                       size: 38,
-                      color: Color(0xFF1B5E20),
+                      color: isDark
+                          ? const Color(0xFF66BB6A)
+                          : const Color(0xFF1B5E20),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -49,12 +63,16 @@ class PerfilPage extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     user.email,
-                    style: TextStyle(color: Colors.grey.shade700),
+                    style: TextStyle(
+                      color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   StatusBadge(
                     label: user.perfil.label,
-                    color: const Color(0xFF1B5E20),
+                    color: isDark
+                        ? const Color(0xFF66BB6A)
+                        : const Color(0xFF1B5E20),
                     icon: Icons.verified_user_outlined,
                   ),
                   const SizedBox(height: 10),
@@ -63,10 +81,47 @@ class PerfilPage extends StatelessWidget {
                         ? 'Persistência: Supabase Remoto (RLS ativo)'
                         : 'Persistência: Local em dispositivo (configure SUPABASE_URL para remoto)',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                    ),
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: ValueListenableBuilder<ThemeMode>(
+              valueListenable: AgroTheme.themeNotifier,
+              builder: (context, mode, _) {
+                final darkEnabled = mode == ThemeMode.dark;
+                return SwitchListTile(
+                  secondary: Icon(
+                    darkEnabled
+                        ? Icons.dark_mode_rounded
+                        : Icons.light_mode_rounded,
+                    color: darkEnabled
+                        ? const Color(0xFF4DA3FF)
+                        : const Color(0xFF388E3C),
+                  ),
+                  title: const Text(
+                    'Modo Escuro',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    darkEnabled
+                        ? 'Tema escuro ativado (conforto visual no campo à noite)'
+                        : 'Tema claro ativado',
+                  ),
+                  value: darkEnabled,
+                  activeThumbColor: const Color(0xFF66BB6A),
+                  onChanged: (value) {
+                    AgroTheme.themeNotifier.value =
+                        value ? ThemeMode.dark : ThemeMode.light;
+                  },
+                );
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -91,7 +146,11 @@ class PerfilPage extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
                         allowed ? Icons.check_circle : Icons.block,
-                        color: allowed ? Colors.green.shade700 : Colors.grey,
+                        color: allowed
+                            ? (isDark
+                                ? const Color(0xFF66BB6A)
+                                : Colors.green.shade700)
+                            : Colors.grey,
                       ),
                       title: Text(action.descricao),
                       subtitle: Text(
@@ -107,6 +166,7 @@ class PerfilPage extends StatelessWidget {
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
             ),
             onPressed: controller.logout,
             icon: const Icon(Icons.logout),

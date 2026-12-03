@@ -79,6 +79,16 @@ abstract class AgroRepository {
     required Atividade atividade,
   });
 
+  Future<void> updateAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  });
+
+  Future<void> deleteAtividade({
+    required AppUser user,
+    required String atividadeId,
+  });
+
   Future<void> concluirAtividade({
     required AppUser user,
     required Atividade atividade,
@@ -448,6 +458,46 @@ class SupabaseAgroRepository implements AgroRepository {
   }
 
   @override
+  Future<void> updateAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final res = await _client.patch(
+      Uri.parse('$_cleanBaseUrl/rest/v1/atividades?id=eq.${atividade.id}'),
+      headers: _headers(),
+      body: jsonEncode({
+        'talhao_id': atividade.talhaoId,
+        'propriedade_id': atividade.propriedadeId,
+        'tipo': atividade.tipo.apiValue,
+        'titulo': atividade.titulo,
+        'descricao': atividade.descricao,
+        'data_prevista': atividade.dataPrevista.toUtc().toIso8601String(),
+      }),
+    );
+    _ensureSuccess(res, 'Erro ao editar atividade.');
+  }
+
+  @override
+  Future<void> deleteAtividade({
+    required AppUser user,
+    required String atividadeId,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final res = await _client.delete(
+      Uri.parse('$_cleanBaseUrl/rest/v1/atividades?id=eq.$atividadeId'),
+      headers: _headers(),
+    );
+    _ensureSuccess(res, 'Erro ao excluir atividade.');
+  }
+
+  @override
   Future<void> concluirAtividade({
     required AppUser user,
     required Atividade atividade,
@@ -791,6 +841,39 @@ class LocalAgroRepository implements AgroRepository {
     final db = await _loadDb();
     final list = (db['atividades'] as List<dynamic>).cast<JsonMap>();
     list.add(atividade.toMap());
+    await _saveDb(db);
+  }
+
+  @override
+  Future<void> updateAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final db = await _loadDb();
+    final list = (db['atividades'] as List<dynamic>).cast<JsonMap>();
+    final index = list.indexWhere((a) => a['id'] == atividade.id);
+    if (index >= 0) {
+      list[index] = atividade.toMap();
+      await _saveDb(db);
+    }
+  }
+
+  @override
+  Future<void> deleteAtividade({
+    required AppUser user,
+    required String atividadeId,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final db = await _loadDb();
+    final list = (db['atividades'] as List<dynamic>).cast<JsonMap>();
+    list.removeWhere((a) => a['id'] == atividadeId);
     await _saveDb(db);
   }
 

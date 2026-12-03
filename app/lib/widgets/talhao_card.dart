@@ -27,6 +27,7 @@ class TalhaoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final statusColor = AgroTheme.corSituacao(talhao.situacao);
     final diasColheita = talhao.diasParaColheita();
     final colheitaTexto = talhao.situacao == SituacaoTalhao.colhido
@@ -63,7 +64,9 @@ class TalhaoCard extends StatelessWidget {
                           propriedade?.nome ?? 'Propriedade não vinculada',
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade700,
+                            color: isDark
+                                ? Colors.grey.shade400
+                                : Colors.grey.shade700,
                           ),
                         ),
                       ],
@@ -92,8 +95,9 @@ class TalhaoCard extends StatelessWidget {
                       icon: Icons.water_drop_outlined,
                       label: 'Umidade do solo',
                       value: '${talhao.umidade.toStringAsFixed(1)}%',
-                      highlightColor:
-                          talhao.umidade < 35 ? Colors.red.shade700 : null,
+                      highlightColor: talhao.umidade < 35
+                          ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                          : null,
                     ),
                   ),
                 ],
@@ -113,10 +117,12 @@ class TalhaoCard extends StatelessWidget {
                       icon: Icons.event_available_outlined,
                       label: 'Previsão de colheita',
                       value: colheitaTexto,
-                      highlightColor:
-                          diasColheita <= 7 && talhao.situacao != SituacaoTalhao.colhido
-                              ? Colors.orange.shade800
-                              : null,
+                      highlightColor: diasColheita <= 7 &&
+                              talhao.situacao != SituacaoTalhao.colhido
+                          ? (isDark
+                              ? Colors.orange.shade300
+                              : Colors.orange.shade800)
+                          : null,
                     ),
                   ),
                 ],
@@ -128,8 +134,10 @@ class TalhaoCard extends StatelessWidget {
                     Icons.report_problem_outlined,
                     size: 16,
                     color: ocorrencias.isEmpty
-                        ? Colors.grey.shade600
-                        : Colors.orange.shade800,
+                        ? (isDark ? Colors.grey.shade400 : Colors.grey.shade600)
+                        : (isDark
+                            ? Colors.orange.shade300
+                            : Colors.orange.shade800),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -141,7 +149,8 @@ class TalhaoCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: Colors.grey.shade800,
+                        color:
+                            isDark ? Colors.grey.shade300 : Colors.grey.shade800,
                       ),
                     ),
                   ),
@@ -149,7 +158,8 @@ class TalhaoCard extends StatelessWidget {
                     const SizedBox(width: 8),
                     StatusBadge(
                       label: '${alertasAtivos.length} alerta(s)',
-                      color: Colors.red.shade700,
+                      color:
+                          isDark ? Colors.red.shade300 : Colors.red.shade700,
                       icon: Icons.notifications_active_outlined,
                     ),
                   ],
@@ -178,10 +188,16 @@ class _InfoItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 16, color: highlightColor ?? Colors.grey.shade700),
+        Icon(
+          icon,
+          size: 16,
+          color: highlightColor ??
+              (isDark ? Colors.grey.shade400 : Colors.grey.shade700),
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Column(
@@ -189,7 +205,10 @@ class _InfoItem extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                ),
               ),
               Text(
                 value,
@@ -198,7 +217,8 @@ class _InfoItem extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: highlightColor ?? Colors.black87,
+                  color: highlightColor ??
+                      (isDark ? const Color(0xFFE8F5E9) : Colors.black87),
                 ),
               ),
             ],

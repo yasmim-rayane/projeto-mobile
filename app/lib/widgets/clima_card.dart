@@ -23,6 +23,8 @@ class ClimaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -31,7 +33,12 @@ class ClimaCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.wb_sunny_outlined, color: Color(0xFF1B5E20)),
+                Icon(
+                  Icons.wb_sunny_outlined,
+                  color: isDark
+                      ? const Color(0xFF66BB6A)
+                      : const Color(0xFF1B5E20),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -48,7 +55,9 @@ class ClimaCard extends StatelessWidget {
                         '${propriedade.localizacao} • ${propriedade.latitude.toStringAsFixed(2)}, ${propriedade.longitude.toStringAsFixed(2)}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey.shade700,
+                          color: isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade700,
                         ),
                       ),
                     ],
@@ -76,12 +85,20 @@ class ClimaCard extends StatelessWidget {
             else if (erro != null && clima == null)
               Row(
                 children: [
-                  Icon(Icons.cloud_off, color: Colors.red.shade700, size: 18),
+                  Icon(
+                    Icons.cloud_off,
+                    color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+                    size: 18,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       erro!,
-                      style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                      style: TextStyle(
+                        color:
+                            isDark ? Colors.red.shade300 : Colors.red.shade700,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ],
@@ -114,7 +131,11 @@ class ClimaCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     '${clima!.descricaoClima} • Vento ${clima!.ventoKmh.toStringAsFixed(1)} km/h • Atualizado às ${AgroFormatters.formatDateTime(clima!.atualizadoEm)}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color:
+                          isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                    ),
                   ),
                 ],
               )
@@ -156,7 +177,10 @@ class _ClimaChip extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   label,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF3E4F40),
+                  ),
                 ),
               ],
             ),
@@ -166,6 +190,7 @@ class _ClimaChip extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.bold,
+                color: Color(0xFF102213),
               ),
             ),
           ],

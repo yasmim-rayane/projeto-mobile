@@ -8,11 +8,12 @@ import '../utils/formatters.dart';
 import '../widgets/status_badge.dart';
 import 'talhao_detalhe_page.dart';
 
-/// Abre o diálogo para agendar uma nova atividade (verificação, agrotóxico, etc.).
+/// Abre o diálogo para agendar ou editar uma atividade (verificação, agrotóxico, etc.).
 Future<void> abrirModalAgendarAtividade({
   required BuildContext context,
   required AgroController controller,
   Talhao? talhaoFixo,
+  Atividade? atividadeParaEditar,
 }) async {
   final talhoes = controller.talhoes;
   if (talhoes.isEmpty) {
@@ -24,11 +25,23 @@ Future<void> abrirModalAgendarAtividade({
     return;
   }
 
-  Talhao talhaoSelecionado = talhaoFixo ?? talhoes.first;
-  TipoAtividade tipoSelecionado = TipoAtividade.verificacao;
-  DateTime dataPrevista = DateTime.now().add(const Duration(days: 1));
-  final tituloCtrl = TextEditingController();
-  final descCtrl = TextEditingController();
+  final isEdit = atividadeParaEditar != null;
+  Talhao talhaoSelecionado = talhaoFixo ??
+      (isEdit
+          ? (controller.talhaoPorId(atividadeParaEditar.talhaoId) ??
+              talhoes.first)
+          : talhoes.first);
+  TipoAtividade tipoSelecionado =
+      isEdit ? atividadeParaEditar.tipo : TipoAtividade.verificacao;
+  DateTime dataPrevista = isEdit
+      ? atividadeParaEditar.dataPrevista
+      : DateTime.now().add(const Duration(days: 1));
+  final tituloCtrl = TextEditingController(
+    text: isEdit ? atividadeParaEditar.titulo : '',
+  );
+  final descCtrl = TextEditingController(
+    text: isEdit ? atividadeParaEditar.descricao : '',
+  );
   final formKey = GlobalKey<FormState>();
 
   await showDialog<void>(
@@ -37,7 +50,7 @@ Future<void> abrirModalAgendarAtividade({
       return StatefulBuilder(
         builder: (ctx, setModalState) {
           return AlertDialog(
-            title: const Text('Agendar Atividade'),
+            title: Text(isEdit ? 'Editar Agendamento' : 'Agendar Atividade'),
             content: SingleChildScrollView(
               child: Form(
                 key: formKey,
@@ -108,8 +121,10 @@ Future<void> abrirModalAgendarAtividade({
                         final picked = await showDatePicker(
                           context: ctx,
                           initialDate: dataPrevista,
-                          firstDate: DateTime.now().subtract(const Duration(days: 30)),
-                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                          firstDate:
+                              DateTime.now().subtract(const Duration(days: 60)),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 365)),
                         );
                         if (picked != null) {
                           setModalState(() => dataPrevista = picked);
@@ -146,18 +161,33 @@ Future<void> abrirModalAgendarAtividade({
                 onPressed: () async {
                   if (!(formKey.currentState?.validate() ?? false)) return;
                   try {
-                    await controller.agendarAtividade(
-                      talhao: talhaoSelecionado,
-                      tipo: tipoSelecionado,
-                      titulo: tituloCtrl.text,
-                      descricao: descCtrl.text,
-                      dataPrevista: dataPrevista,
-                    );
+                    if (isEdit) {
+                      await controller.editarAtividade(
+                        original: atividadeParaEditar,
+                        talhao: talhaoSelecionado,
+                        tipo: tipoSelecionado,
+                        titulo: tituloCtrl.text,
+                        descricao: descCtrl.text,
+                        dataPrevista: dataPrevista,
+                      );
+                    } else {
+                      await controller.agendarAtividade(
+                        talhao: talhaoSelecionado,
+                        tipo: tipoSelecionado,
+                        titulo: tituloCtrl.text,
+                        descricao: descCtrl.text,
+                        dataPrevista: dataPrevista,
+                      );
+                    }
                     if (!ctx.mounted) return;
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Atividade agendada com sucesso!'),
+                      SnackBar(
+                        content: Text(
+                          isEdit
+                              ? 'Agendamento atualizado com sucesso!'
+                              : 'Atividade agendada com sucesso!',
+                        ),
                       ),
                     );
                   } catch (e) {
@@ -170,7 +200,9 @@ Future<void> abrirModalAgendarAtividade({
                     );
                   }
                 },
-                child: const Text('Salvar Agendamento'),
+                child: Text(
+                  isEdit ? 'Salvar Alterações' : 'Salvar Agendamento',
+                ),
               ),
             ],
           );
@@ -194,7 +226,7 @@ class AtividadesPage extends StatelessWidget {
         final concluidas = controller.atividades
             .where((a) => a.status == StatusAtividade.concluida)
             .toList();
-        final podeAgendar = controller.can(PermissionAction.agendarAtividade);
+        final podeGerenciar = controller.can(PermissionAction.agendarAtividade);
 
         return Scaffold(
           appBar: AppBar(
@@ -207,7 +239,7 @@ class AtividadesPage extends StatelessWidget {
               ),
             ],
           ),
-          floatingActionButton: podeAgendar
+          floatingActionButton: podeGerenciar
               ? FloatingActionButton.extended(
                   onPressed: () => abrirModalAgendarAtividade(
                     context: context,
@@ -222,7 +254,8 @@ class AtividadesPage extends StatelessWidget {
             children: [
               Text(
                 'Pendentes (${pendentes.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               if (pendentes.isEmpty)
@@ -237,7 +270,7 @@ class AtividadesPage extends StatelessWidget {
                   (atv) => _AtividadeCard(
                     atividade: atv,
                     controller: controller,
-                    podeConcluir: podeAgendar,
+                    podeGerenciar: podeGerenciar,
                   ),
                 ),
               if (concluidas.isNotEmpty) ...[
@@ -254,7 +287,7 @@ class AtividadesPage extends StatelessWidget {
                   (atv) => _AtividadeCard(
                     atividade: atv,
                     controller: controller,
-                    podeConcluir: false,
+                    podeGerenciar: podeGerenciar,
                   ),
                 ),
               ],
@@ -270,15 +303,60 @@ class _AtividadeCard extends StatelessWidget {
   const _AtividadeCard({
     required this.atividade,
     required this.controller,
-    required this.podeConcluir,
+    required this.podeGerenciar,
   });
 
   final Atividade atividade;
   final AgroController controller;
-  final bool podeConcluir;
+  final bool podeGerenciar;
+
+  Future<void> _confirmarExclusao(BuildContext context) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Excluir atividade'),
+        content: Text(
+          'Deseja realmente excluir "${atividade.titulo}" da agenda?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar != true) return;
+
+    try {
+      await controller.excluirAtividade(atividade.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Atividade excluída da agenda.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final talhao = controller.talhaoPorId(atividade.talhaoId);
     final atrasada = atividade.estaAtrasada();
     final concluida = atividade.status == StatusAtividade.concluida;
@@ -289,10 +367,10 @@ class _AtividadeCard extends StatelessWidget {
             ? 'Atrasada (${atividade.diasAtraso()}d)'
             : 'Agendada';
     final statusCor = concluida
-        ? const Color(0xFF2E7D32)
+        ? (isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32))
         : atrasada
-            ? Colors.red.shade700
-            : Colors.orange.shade800;
+            ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+            : (isDark ? Colors.orange.shade300 : Colors.orange.shade800);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -303,6 +381,7 @@ class _AtividadeCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Text(
@@ -313,6 +392,7 @@ class _AtividadeCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   StatusBadge(label: statusLabel, color: statusCor),
                 ],
               ),
@@ -321,7 +401,7 @@ class _AtividadeCard extends StatelessWidget {
                 '${atividade.tipo.label} • ${talhao?.identificacao ?? 'Talhão'}',
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: Colors.grey.shade700,
+                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -330,7 +410,9 @@ class _AtividadeCard extends StatelessWidget {
                 'Data prevista: ${AgroFormatters.formatDate(atividade.dataPrevista)}',
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: atrasada ? Colors.red.shade800 : Colors.grey.shade800,
+                  color: atrasada
+                      ? (isDark ? Colors.red.shade300 : Colors.red.shade800)
+                      : (isDark ? Colors.grey.shade300 : Colors.grey.shade800),
                   fontWeight: atrasada ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -342,12 +424,17 @@ class _AtividadeCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'Concluída por ${atividade.concluidaPor}',
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+                  ),
                 ),
               ],
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
                 children: [
                   if (talhao != null)
                     TextButton(
@@ -364,7 +451,34 @@ class _AtividadeCard extends StatelessWidget {
                       },
                       child: const Text('Ver Talhão'),
                     ),
-                  if (podeConcluir && !concluida)
+                  if (podeGerenciar && !concluida)
+                    IconButton(
+                      tooltip: 'Editar agendamento',
+                      onPressed: () => abrirModalAgendarAtividade(
+                        context: context,
+                        controller: controller,
+                        atividadeParaEditar: atividade,
+                      ),
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 20,
+                        color: isDark
+                            ? const Color(0xFF4DA3FF)
+                            : const Color(0xFF1565C0),
+                      ),
+                    ),
+                  if (podeGerenciar)
+                    IconButton(
+                      tooltip: 'Excluir atividade',
+                      onPressed: () => _confirmarExclusao(context),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 20,
+                        color:
+                            isDark ? Colors.red.shade300 : Colors.red.shade700,
+                      ),
+                    ),
+                  if (podeGerenciar && !concluida)
                     ElevatedButton.icon(
                       onPressed: () async {
                         await controller.concluirAtividade(atividade);

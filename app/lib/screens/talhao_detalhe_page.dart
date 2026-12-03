@@ -46,6 +46,8 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
@@ -122,7 +124,9 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                               prop?.nome ?? 'Propriedade não informada',
                               style: TextStyle(
                                 fontSize: 13.5,
-                                color: Colors.grey.shade700,
+                                color: isDark
+                                    ? Colors.grey.shade400
+                                    : Colors.grey.shade700,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -202,8 +206,16 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                     Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 48),
-                          foregroundColor: Colors.orange.shade900,
+                          minimumSize: const Size(0, 48),
+                          foregroundColor: isDark
+                              ? Colors.orange.shade300
+                              : Colors.orange.shade900,
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.orange.shade400
+                                : Colors.orange.shade700,
+                            width: 1.4,
+                          ),
                         ),
                         onPressed: () {
                           Navigator.push(
@@ -225,17 +237,21 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
               ),
               if (podeAgendarAtividade) ...[
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 46),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                    ),
+                    onPressed: () => abrirModalAgendarAtividade(
+                      context: context,
+                      controller: ctrl,
+                      talhaoFixo: talhao,
+                    ),
+                    icon: const Icon(Icons.event_available_outlined, size: 18),
+                    label:
+                        const Text('Agendar Atividade (Vistoria / Defensivo)'),
                   ),
-                  onPressed: () => abrirModalAgendarAtividade(
-                    context: context,
-                    controller: ctrl,
-                    talhaoFixo: talhao,
-                  ),
-                  icon: const Icon(Icons.event_available_outlined, size: 18),
-                  label: const Text('Agendar Atividade (Vistoria / Defensivo)'),
                 ),
               ],
               if (prop != null) ...[
@@ -263,10 +279,14 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                   final atrasada = atv.estaAtrasada();
                   final concluida = atv.status == StatusAtividade.concluida;
                   final cor = concluida
-                      ? const Color(0xFF2E7D32)
+                      ? (isDark
+                          ? const Color(0xFF66BB6A)
+                          : const Color(0xFF2E7D32))
                       : atrasada
-                          ? Colors.red.shade700
-                          : Colors.orange.shade800;
+                          ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                          : (isDark
+                              ? Colors.orange.shade300
+                              : Colors.orange.shade800);
                   final label = concluida
                       ? 'Concluída'
                       : atrasada
@@ -301,8 +321,12 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: atrasada
-                                    ? Colors.red.shade800
-                                    : Colors.grey.shade700,
+                                    ? (isDark
+                                        ? Colors.red.shade300
+                                        : Colors.red.shade800)
+                                    : (isDark
+                                        ? Colors.grey.shade400
+                                        : Colors.grey.shade700),
                                 fontWeight: atrasada
                                     ? FontWeight.bold
                                     : FontWeight.normal,
@@ -419,6 +443,7 @@ class _DetalheLinha extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -428,7 +453,10 @@ class _DetalheLinha extends StatelessWidget {
             width: 145,
             child: Text(
               titulo,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+              ),
             ),
           ),
           Expanded(
@@ -453,15 +481,19 @@ class _HistoricoItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final (icone, cor) = switch (registro.tipo) {
-      TipoRegistroCampo.plantio => (Icons.spa_outlined, const Color(0xFF1B5E20)),
+      TipoRegistroCampo.plantio => (
+          Icons.spa_outlined,
+          isDark ? const Color(0xFF66BB6A) : const Color(0xFF1B5E20)
+        ),
       TipoRegistroCampo.condicao => (
           Icons.water_drop_outlined,
-          const Color(0xFF1565C0)
+          isDark ? const Color(0xFF4DA3FF) : const Color(0xFF1565C0)
         ),
       TipoRegistroCampo.ocorrencia => (
           Icons.report_problem_outlined,
-          Colors.orange.shade800
+          isDark ? Colors.orange.shade300 : Colors.orange.shade800
         ),
     };
 
@@ -475,7 +507,7 @@ class _HistoricoItemCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 18,
-                backgroundColor: cor.withValues(alpha: 0.12),
+                backgroundColor: cor.withValues(alpha: 0.16),
                 child: Icon(icone, size: 18, color: cor),
               ),
               const SizedBox(width: 10),
@@ -511,7 +543,9 @@ class _HistoricoItemCard extends StatelessWidget {
                         '${registro.severidade != null ? ' • Severidade: ${registro.severidade!.label}' : ''}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.orange.shade900,
+                          color: isDark
+                              ? Colors.orange.shade300
+                              : Colors.orange.shade900,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -529,7 +563,9 @@ class _HistoricoItemCard extends StatelessWidget {
                       '${registro.umidadeRegistrada != null ? ' • Umid.: ${registro.umidadeRegistrada!.toStringAsFixed(0)}%' : ''}',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: Colors.grey.shade600,
+                        color: isDark
+                            ? Colors.grey.shade400
+                            : Colors.grey.shade600,
                       ),
                     ),
                   ],

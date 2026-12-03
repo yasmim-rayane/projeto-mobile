@@ -28,6 +28,7 @@ class AlertaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = alerta.ativo
         ? AgroTheme.corSeveridade(alerta.severidade)
         : Colors.grey.shade600;
@@ -64,12 +65,15 @@ class AlertaCard extends StatelessWidget {
                         '${talhao?.identificacao ?? 'Talhão'} • ${propriedade?.nome ?? 'Propriedade'}',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: Colors.grey.shade700,
+                          color: isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade700,
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 StatusBadge(
                   label: alerta.ativo
                       ? 'Severidade ${alerta.severidade.label}'
@@ -88,23 +92,34 @@ class AlertaCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.grey.shade100,
+                color: isDark
+                    ? const Color(0xFF141E17)
+                    : const Color(0xFFF1F6F1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 'Regra: ${alerta.regra.label}\nGatilho: ${alerta.parametroDisparo}\nEmitido em: ${AgroFormatters.formatDateTime(alerta.criadoEm)}',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.grey.shade300 : Colors.grey.shade800,
+                ),
               ),
             ),
             if (!alerta.ativo && alerta.resolvidoPor != null) ...[
               const SizedBox(height: 6),
               Text(
                 'Resolvido por ${alerta.resolvidoPor} em ${alerta.resolvidoEm != null ? AgroFormatters.formatDateTime(alerta.resolvidoEm!) : ''}',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+                ),
               ),
             ],
-            const SizedBox(height: 10),
-            Row(
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 if (onAbrirTalhao != null)
                   OutlinedButton.icon(
@@ -112,7 +127,6 @@ class AlertaCard extends StatelessWidget {
                     icon: const Icon(Icons.grass, size: 18),
                     label: const Text('Ver talhão'),
                   ),
-                const Spacer(),
                 if (alerta.ativo && podeResolver && onResolver != null)
                   FilledButton.icon(
                     onPressed: onResolver,

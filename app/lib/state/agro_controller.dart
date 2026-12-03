@@ -349,6 +349,43 @@ class AgroController extends ChangeNotifier {
     });
   }
 
+  Future<void> editarAtividade({
+    required Atividade original,
+    required Talhao talhao,
+    required TipoAtividade tipo,
+    required String titulo,
+    required String descricao,
+    required DateTime dataPrevista,
+  }) async {
+    final user = _requireUser();
+    await _runBusy(() async {
+      final atualizada = Atividade(
+        id: original.id,
+        talhaoId: talhao.id,
+        propriedadeId: talhao.propriedadeId,
+        tipo: tipo,
+        titulo: titulo.trim(),
+        descricao: descricao.trim(),
+        dataPrevista: dataPrevista,
+        status: original.status,
+        criadoPor: original.criadoPor,
+        criadoEm: original.criadoEm,
+        concluidaEm: original.concluidaEm,
+        concluidaPor: original.concluidaPor,
+      );
+      await _repository.updateAtividade(user: user, atividade: atualizada);
+      await _loadSnapshot(user);
+    });
+  }
+
+  Future<void> excluirAtividade(String atividadeId) async {
+    final user = _requireUser();
+    await _runBusy(() async {
+      await _repository.deleteAtividade(user: user, atividadeId: atividadeId);
+      await _loadSnapshot(user);
+    });
+  }
+
   Future<void> concluirAtividade(Atividade atividade) async {
     final user = _requireUser();
     await _runBusy(() async {

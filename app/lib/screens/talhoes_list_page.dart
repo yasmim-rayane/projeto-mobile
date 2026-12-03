@@ -131,7 +131,7 @@ class _TalhoesListPageState extends State<TalhoesListPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
           children: [
-            if (!ctrl.isRemoteMode)
+           if (!ctrl.isRemoteMode)
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.symmetric(
@@ -139,16 +139,24 @@ class _TalhoesListPageState extends State<TalhoesListPage> {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF1A2B1F)
+                      : const Color(0xFFE8F5E9),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFA5D6A7)),
+                  border: Border.all(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF2E4A36)
+                        : const Color(0xFFA5D6A7),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.storage_outlined,
                       size: 18,
-                      color: Color(0xFF1B5E20),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF81C784)
+                          : const Color(0xFF1B5E20),
                     ),
                     const SizedBox(width: 8),
                     Expanded(

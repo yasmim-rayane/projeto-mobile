@@ -48,7 +48,9 @@ class _AlertasPageState extends State<AlertasPage> {
           padding: const EdgeInsets.all(14),
           children: [
             Card(
-              color: const Color(0xFFFFF8E1),
+              color: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFF2B2614)
+                : const Color(0xFFFFF8E1),
               child: const Padding(
                 padding: EdgeInsets.all(12),
                 child: Text(
