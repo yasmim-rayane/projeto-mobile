@@ -473,6 +473,8 @@ class AgroController extends ChangeNotifier {
     required double umidade,
     required SituacaoTalhao situacao,
     required String observacoes,
+    double? latitude,
+    double? longitude,
   }) async {
     final user = _requireUser();
     await _runBusy(() async {
@@ -493,6 +495,8 @@ class AgroController extends ChangeNotifier {
         observacoes: observacoes.trim(),
         ultimaAtualizacao: agora,
         criadoPor: existing?.criadoPor ?? user.id,
+        latitude: latitude ?? existing?.latitude,
+        longitude: longitude ?? existing?.longitude,
       );
 
       final saved = await _repository.saveTalhao(
@@ -538,7 +542,6 @@ class AgroController extends ChangeNotifier {
       await _loadSnapshot(user);
     });
   }
-
   Future<void> registrarCondicao({
     required Talhao talhao,
     required double umidade,

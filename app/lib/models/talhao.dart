@@ -35,6 +35,8 @@ class Talhao {
     required this.observacoes,
     required this.ultimaAtualizacao,
     required this.criadoPor,
+    this.latitude,
+    this.longitude,
   });
 
   final String id;
@@ -49,6 +51,10 @@ class Talhao {
   final String observacoes;
   final DateTime ultimaAtualizacao;
   final String criadoPor;
+  final double? latitude;
+  final double? longitude;
+
+  bool get temCoordenadas => latitude != null && longitude != null;
 
   /// Dias restantes até a previsão de colheita (negativo indica atraso).
   int diasParaColheita([DateTime? referencia]) {
@@ -75,6 +81,8 @@ class Talhao {
     String? observacoes,
     DateTime? ultimaAtualizacao,
     String? criadoPor,
+    double? latitude,
+    double? longitude,
   }) {
     return Talhao(
       id: id ?? this.id,
@@ -89,6 +97,8 @@ class Talhao {
       observacoes: observacoes ?? this.observacoes,
       ultimaAtualizacao: ultimaAtualizacao ?? this.ultimaAtualizacao,
       criadoPor: criadoPor ?? this.criadoPor,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
     );
   }
 
@@ -111,6 +121,8 @@ class Talhao {
           DateTime.tryParse(map['ultima_atualizacao']?.toString() ?? '') ??
               DateTime.now(),
       criadoPor: map['criado_por']?.toString() ?? '',
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
     );
   }
 
@@ -128,7 +140,8 @@ class Talhao {
       'observacoes': observacoes,
       'ultima_atualizacao': ultimaAtualizacao.toUtc().toIso8601String(),
       'criado_por': criadoPor.isEmpty ? null : criadoPor,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
     };
   }
 }
-

@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/propriedade.dart';
 import '../services/permission_service.dart';
 import '../state/agro_controller.dart';
 import '../utils/formatters.dart';
 
-/// Tela de listagem e cadastro de propriedades agrícolas com geocodificação Open-Meteo.
+/// Tela de listagem e cadastro de propriedades agrícolas com geocodificação Open-Meteo e mapa ArcGIS.
 class PropriedadesPage extends StatelessWidget {
   const PropriedadesPage({super.key, required this.controller});
 
@@ -123,7 +125,7 @@ class PropriedadesPage extends StatelessWidget {
                               'Área total: ${prop.areaTotalHa.toStringAsFixed(1)} ha • ${talhoesDaProp.length} talhão(ões)',
                             ),
                             Text(
-                              'Coordenadas: ${prop.latitude.toStringAsFixed(4)}, ${prop.longitude.toStringAsFixed(4)}',
+                              'Coordenadas: ${prop.latitude.toStringAsFixed(5)}, ${prop.longitude.toStringAsFixed(5)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey.shade700,
@@ -156,18 +158,27 @@ class _PropriedadeFormPage extends StatefulWidget {
 
 class _PropriedadeFormPageState extends State<_PropriedadeFormPage> {
   final _formKey = GlobalKey<FormState>();
+  final MapController _mapController = MapController();
+
   late final TextEditingController _nomeController;
   late final TextEditingController _municipioController;
   late final TextEditingController _estadoController;
   late final TextEditingController _areaController;
   late final TextEditingController _latController;
   late final TextEditingController _lonController;
+
   bool _buscandoGeo = false;
+  bool _mostrarMapa = false;
+  late LatLng _pontoSelecionado;
 
   @override
   void initState() {
     super.initState();
     final p = widget.propriedade;
+    final latInicial = p?.latitude ?? -21.1775;
+    final lonInicial = p?.longitude ?? -47.8103;
+
+    _pontoSelecionado = LatLng(latInicial, lonInicial);
     _nomeController = TextEditingController(text: p?.nome ?? '');
     _municipioController = TextEditingController(text: p?.municipio ?? '');
     _estadoController = TextEditingController(text: p?.estado ?? 'SP');
@@ -175,15 +186,16 @@ class _PropriedadeFormPageState extends State<_PropriedadeFormPage> {
       text: p != null ? p.areaTotalHa.toStringAsFixed(1) : '',
     );
     _latController = TextEditingController(
-      text: (p?.latitude ?? -21.1775).toStringAsFixed(4),
+      text: latInicial.toStringAsFixed(6),
     );
     _lonController = TextEditingController(
-      text: (p?.longitude ?? -47.8103).toStringAsFixed(4),
+      text: lonInicial.toStringAsFixed(6),
     );
   }
 
   @override
   void dispose() {
+    _mapController.dispose();
     _nomeController.dispose();
     _municipioController.dispose();
     _estadoController.dispose();
@@ -191,6 +203,31 @@ class _PropriedadeFormPageState extends State<_PropriedadeFormPage> {
     _latController.dispose();
     _lonController.dispose();
     super.dispose();
+  }
+
+  void _atualizarPontoNoMapa(LatLng novoPonto, {double? zoom}) {
+    setState(() {
+      _pontoSelecionado = novoPonto;
+      _latController.text = novoPonto.latitude.toStringAsFixed(6);
+      _lonController.text = novoPonto.longitude.toStringAsFixed(6);
+    });
+    if (_mostrarMapa) {
+      _mapController.move(novoPonto, zoom ?? _mapController.camera.zoom);
+    }
+  }
+
+  void _alternarMapa() {
+    final lat = AgroFormatters.tryParseDecimal(_latController.text);
+    final lon = AgroFormatters.tryParseDecimal(_lonController.text);
+    if (lat != null &&
+        lon != null &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180) {
+      _pontoSelecionado = LatLng(lat, lon);
+    }
+    setState(() => _mostrarMapa = !_mostrarMapa);
   }
 
   Future<void> _buscarCoordenadas() async {
@@ -216,11 +253,23 @@ class _PropriedadeFormPageState extends State<_PropriedadeFormPage> {
           ),
         );
       } else {
-        _latController.text = result.latitude.toStringAsFixed(4);
-        _lonController.text = result.longitude.toStringAsFixed(4);
+        final destino = LatLng(result.latitude, result.longitude);
+        setState(() {
+          _pontoSelecionado = destino;
+          _latController.text = result.latitude.toStringAsFixed(6);
+          _lonController.text = result.longitude.toStringAsFixed(6);
+          _mostrarMapa = true;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _mapController.move(destino, 13.5);
+          }
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Coordenadas obtidas: ${result.nomeResolvido}'),
+            content: Text(
+              'Cidade localizada (${result.nomeResolvido}). Toque no mapa para marcar a fazenda.',
+            ),
           ),
         );
       }
@@ -419,10 +468,130 @@ class _PropriedadeFormPageState extends State<_PropriedadeFormPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: _alternarMapa,
+                    icon: Icon(
+                      _mostrarMapa ? Icons.expand_less : Icons.satellite_alt,
+                    ),
+                    label: Text(
+                      _mostrarMapa
+                          ? 'Ocultar mapa de satélite'
+                          : 'Marcar ponto exato no mapa de satélite',
+                    ),
+                  ),
+                  if (_mostrarMapa) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 300,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        children: [
+                          FlutterMap(
+                            mapController: _mapController,
+                            options: MapOptions(
+                              initialCenter: _pontoSelecionado,
+                              initialZoom: 14.5,
+                              onTap: (tapPosition, point) {
+                                _atualizarPontoNoMapa(point);
+                              },
+                            ),
+                            children: [
+                              TileLayer(
+                                urlTemplate:
+                                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                                userAgentPackageName: 'com.agrocampo.app',
+                              ),
+                              MarkerLayer(
+                                markers: [
+                                  Marker(
+                                    point: _pontoSelecionado,
+                                    width: 160,
+                                    height: 68,
+                                    alignment: Alignment.topCenter,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF1B5E20),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black38,
+                                                blurRadius: 4,
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            _nomeController.text.trim().isEmpty
+                                                ? 'Sede da Propriedade'
+                                                : _nomeController.text.trim(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.location_pin,
+                                          color: Colors.redAccent,
+                                          size: 36,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          Positioned(
+                            left: 8,
+                            right: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Toque sobre a fazenda no satélite para atualizar Latitude e Longitude.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   ElevatedButton(
                     onPressed: busy ? null : _salvar,
-                    child: Text(editando ? 'Salvar alterações' : 'Cadastrar propriedade'),
+                    child: Text(
+                      editando ? 'Salvar alterações' : 'Cadastrar propriedade',
+                    ),
                   ),
                 ],
               ),

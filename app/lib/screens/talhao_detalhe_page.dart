@@ -1,3 +1,5 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/atividade.dart';
@@ -14,7 +16,7 @@ import 'atividades_page.dart';
 import 'registro_campo_page.dart';
 import 'talhao_form_page.dart';
 
-/// Tela de detalhes do talhão: visão completa, clima Open-Meteo, ações e histórico.
+/// Tela de detalhes do talhão: visão completa, mapa de satélite, clima Open-Meteo, ações e histórico.
 class TalhaoDetalhePage extends StatefulWidget {
   const TalhaoDetalhePage({
     super.key,
@@ -86,6 +88,8 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                     ? 'Prevista para hoje'
                     : 'Em $diasColheita dia(s)';
 
+        final corSituacao = AgroTheme.corSituacao(talhao.situacao);
+
         return Scaffold(
           appBar: AppBar(
             title: Text(talhao.identificacao),
@@ -133,7 +137,7 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                           ),
                           StatusBadge(
                             label: talhao.situacao.label,
-                            color: AgroTheme.corSituacao(talhao.situacao),
+                            color: corSituacao,
                           ),
                         ],
                       ),
@@ -178,6 +182,121 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                   ),
                 ),
               ),
+              if (talhao.latitude != null && talhao.longitude != null) ...[
+                const SizedBox(height: 12),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.satellite_alt,
+                              size: 18,
+                              color: Color(0xFF1B5E20),
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Localização no Satélite',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${talhao.latitude!.toStringAsFixed(5)}, ${talhao.longitude!.toStringAsFixed(5)}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: isDark
+                                    ? Colors.grey.shade400
+                                    : Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                        height: 220,
+                        child: FlutterMap(
+                          options: MapOptions(
+                            initialCenter: LatLng(
+                              talhao.latitude!,
+                              talhao.longitude!,
+                            ),
+                            initialZoom: 16.0,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate:
+                                  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                              userAgentPackageName: 'com.agrocampo.app',
+                            ),
+                            MarkerLayer(
+                              markers: [
+                                Marker(
+                                  point: LatLng(
+                                    talhao.latitude!,
+                                    talhao.longitude!,
+                                  ),
+                                  width: 210,
+                                  height: 72,
+                                  alignment: Alignment.topCenter,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: corSituacao,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: 1.5,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Colors.black45,
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Text(
+                                          '${talhao.identificacao} • ${talhao.cultura}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.location_pin,
+                                        color: corSituacao,
+                                        size: 36,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [

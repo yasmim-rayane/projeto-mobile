@@ -7,7 +7,6 @@ import 'services/weather_api_service.dart';
 import 'state/agro_controller.dart';
 import 'widgets/agro_theme.dart';
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 void main() {

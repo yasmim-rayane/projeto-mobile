@@ -1,10 +1,12 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/talhao.dart';
 import '../state/agro_controller.dart';
 import '../utils/formatters.dart';
 
-/// Formulário completo para cadastrar talhão e registrar cultura/plantio.
+/// Formulário completo para cadastrar talhão, registrar cultura/plantio e marcar posição no mapa.
 class TalhaoFormPage extends StatefulWidget {
   const TalhaoFormPage({
     super.key,
@@ -21,6 +23,8 @@ class TalhaoFormPage extends StatefulWidget {
 
 class _TalhaoFormPageState extends State<TalhaoFormPage> {
   final _formKey = GlobalKey<FormState>();
+  final MapController _mapController = MapController();
+
   late final TextEditingController _identificacaoController;
   late final TextEditingController _culturaController;
   late final TextEditingController _areaController;
@@ -31,6 +35,9 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
   late DateTime _previsaoColheita;
   late double _umidade;
   late SituacaoTalhao _situacao;
+
+  bool _mostrarMapa = true;
+  LatLng? _pontoTalhao;
 
   static const _culturasComuns = ['Soja', 'Milho', 'Café', 'Cana-de-açúcar', 'Trigo'];
 
@@ -54,15 +61,55 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
         t?.previsaoColheita ?? agora.add(const Duration(days: 110));
     _umidade = t?.umidade ?? 55.0;
     _situacao = t?.situacao ?? SituacaoTalhao.saudavel;
+
+    if (t != null && t.latitude != null && t.longitude != null) {
+      _pontoTalhao = LatLng(t.latitude!, t.longitude!);
+    }
+
+    _identificacaoController.addListener(_atualizarPreviewLabel);
+    _culturaController.addListener(_atualizarPreviewLabel);
+  }
+
+  void _atualizarPreviewLabel() {
+    if (_mostrarMapa && mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    _identificacaoController.removeListener(_atualizarPreviewLabel);
+    _culturaController.removeListener(_atualizarPreviewLabel);
+    _mapController.dispose();
     _identificacaoController.dispose();
     _culturaController.dispose();
     _areaController.dispose();
     _observacoesController.dispose();
     super.dispose();
+  }
+
+  LatLng _centroInicialMapa() {
+    if (_pontoTalhao != null) return _pontoTalhao!;
+    final prop = widget.controller.propriedadePorId(_propriedadeId);
+    if (prop != null) {
+      return LatLng(prop.latitude, prop.longitude);
+    }
+    return const LatLng(-21.1775, -47.8103);
+  }
+
+  void _aoTrocarPropriedade(String novoId) {
+    setState(() {
+      _propriedadeId = novoId;
+      _pontoTalhao = null;
+    });
+    final prop = widget.controller.propriedadePorId(novoId);
+    if (prop != null && _mostrarMapa) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _mapController.move(LatLng(prop.latitude, prop.longitude), 15.5);
+        }
+      });
+    }
   }
 
   Future<void> _selecionarData({required bool isPlantio}) async {
@@ -93,6 +140,14 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
     return c.isBefore(p);
   }
 
+  String _textoLabelAtual() {
+    final id = _identificacaoController.text.trim();
+    final cultura = _culturaController.text.trim();
+    if (id.isEmpty && cultura.isEmpty) return 'Novo Talhão';
+    if (id.isNotEmpty && cultura.isNotEmpty) return '$id • $cultura';
+    return id.isNotEmpty ? id : cultura;
+  }
+
   Future<void> _salvar() async {
     if (!_formKey.currentState!.validate()) return;
     if (_datasInvalidas) {
@@ -120,6 +175,8 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
         umidade: _umidade,
         situacao: _situacao,
         observacoes: _observacoesController.text,
+        latitude: _pontoTalhao?.latitude,
+        longitude: _pontoTalhao?.longitude,
       );
       if (!mounted) return;
       Navigator.pop(context);
@@ -148,6 +205,13 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
     final editando = widget.talhao != null;
     final propriedades = widget.controller.propriedades;
     final propSelecionada = widget.controller.propriedadePorId(_propriedadeId);
+
+    final outrosTalhoesDaProp = widget.controller.talhoes.where((t) {
+      return t.propriedadeId == _propriedadeId &&
+          t.id != widget.talhao?.id &&
+          t.latitude != null &&
+          t.longitude != null;
+    }).toList();
 
     return AnimatedBuilder(
       animation: widget.controller,
@@ -180,7 +244,7 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
-                        setState(() => _propriedadeId = value);
+                        _aoTrocarPropriedade(value);
                       }
                     },
                     validator: (value) {
@@ -291,6 +355,243 @@ class _TalhaoFormPageState extends State<TalhaoFormPage> {
                       ),
                     ),
                   const SizedBox(height: 14),
+                  if (propSelecionada != null) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Localização do Talhão no Terreno',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () {
+                            setState(() => _mostrarMapa = !_mostrarMapa);
+                          },
+                          icon: Icon(
+                            _mostrarMapa ? Icons.visibility_off : Icons.satellite_alt,
+                            size: 18,
+                          ),
+                          label: Text(_mostrarMapa ? 'Ocultar' : 'Mostrar mapa'),
+                        ),
+                      ],
+                    ),
+                    if (_mostrarMapa) ...[
+                      Container(
+                        height: 290,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          children: [
+                            FlutterMap(
+                              mapController: _mapController,
+                              options: MapOptions(
+                                initialCenter: _centroInicialMapa(),
+                                initialZoom: 15.5,
+                                onTap: (tapPosition, point) {
+                                  setState(() => _pontoTalhao = point);
+                                },
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate:
+                                      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                                  userAgentPackageName: 'com.agrocampo.app',
+                                ),
+                                MarkerLayer(
+                                  markers: [
+                                    // Sede da propriedade como referência
+                                    Marker(
+                                      point: LatLng(
+                                        propSelecionada.latitude,
+                                        propSelecionada.longitude,
+                                      ),
+                                      width: 140,
+                                      height: 54,
+                                      alignment: Alignment.topCenter,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black87,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'Sede: ${propSelecionada.nome}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.home_work,
+                                            color: Colors.white,
+                                            size: 22,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    // Outros talhões já marcados nesta propriedade
+                                    ...outrosTalhoesDaProp.map(
+                                      (outro) => Marker(
+                                        point: LatLng(
+                                          outro.latitude!,
+                                          outro.longitude!,
+                                        ),
+                                        width: 150,
+                                        height: 52,
+                                        alignment: Alignment.topCenter,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.blueGrey.shade800
+                                                    .withValues(alpha: 0.9),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                border: Border.all(
+                                                  color: Colors.white54,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                outro.identificacao,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.location_on,
+                                              color: Colors.lightBlueAccent,
+                                              size: 22,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    // Marcador atual do talhão sendo editado/criado
+                                    if (_pontoTalhao != null)
+                                      Marker(
+                                        point: _pontoTalhao!,
+                                        width: 190,
+                                        height: 70,
+                                        alignment: Alignment.topCenter,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF1B5E20),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 1.5,
+                                                ),
+                                                boxShadow: const [
+                                                  BoxShadow(
+                                                    color: Colors.black45,
+                                                    blurRadius: 4,
+                                                  ),
+                                                ],
+                                              ),
+                                              child: Text(
+                                                _textoLabelAtual(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                            const Icon(
+                                              Icons.location_pin,
+                                              color: Colors.amberAccent,
+                                              size: 36,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Positioned(
+                              left: 8,
+                              right: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  _pontoTalhao == null
+                                      ? 'Toque sobre o terreno no satélite para fixar a etiqueta deste talhão.'
+                                      : 'Marcado em ${_pontoTalhao!.latitude.toStringAsFixed(5)},${_pontoTalhao!.longitude.toStringAsFixed(5)} (toque para mover).',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_pontoTalhao != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              setState(() => _pontoTalhao = null);
+                            },
+                            icon: const Icon(Icons.clear, size: 16),
+                            label: const Text('Remover marcação no mapa'),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 12),
+                  ],
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
