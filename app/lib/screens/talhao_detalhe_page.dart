@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/atividade.dart';
 import '../models/registro_campo.dart';
 import '../models/talhao.dart';
 import '../services/permission_service.dart';
@@ -9,6 +10,7 @@ import '../widgets/agro_theme.dart';
 import '../widgets/alerta_card.dart';
 import '../widgets/clima_card.dart';
 import '../widgets/status_badge.dart';
+import 'atividades_page.dart';
 import 'registro_campo_page.dart';
 import 'talhao_form_page.dart';
 
@@ -62,12 +64,15 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
         final prop = ctrl.propriedadePorId(talhao.propriedadeId);
         final historico = ctrl.registrosDoTalhao(talhao.id);
         final alertasAtivos = ctrl.alertasAtivosDoTalhao(talhao.id);
+        final atividadesTalhao = ctrl.atividadesDoTalhao(talhao.id);
 
         final podeEditarPlantio = ctrl.can(PermissionAction.editarPlantioTalhao);
         final podeAtualizarCondicao =
             ctrl.can(PermissionAction.atualizarCondicaoTalhao);
         final podeRegistrarOcorrencia =
             ctrl.can(PermissionAction.registrarOcorrencia);
+        final podeAgendarAtividade =
+            ctrl.can(PermissionAction.agendarAtividade);
         final podeResolverAlerta = ctrl.can(PermissionAction.resolverAlerta);
 
         final diasColheita = talhao.diasParaColheita();
@@ -218,6 +223,21 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                     ),
                 ],
               ),
+              if (podeAgendarAtividade) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 46),
+                  ),
+                  onPressed: () => abrirModalAgendarAtividade(
+                    context: context,
+                    controller: ctrl,
+                    talhaoFixo: talhao,
+                  ),
+                  icon: const Icon(Icons.event_available_outlined, size: 18),
+                  label: const Text('Agendar Atividade (Vistoria / Defensivo)'),
+                ),
+              ],
               if (prop != null) ...[
                 const SizedBox(height: 12),
                 ClimaCard(
@@ -228,6 +248,100 @@ class _TalhaoDetalhePageState extends State<TalhaoDetalhePage> {
                   onAtualizar: () =>
                       ctrl.carregarClimaPropriedade(prop, force: true),
                 ),
+              ],
+              if (atividadesTalhao.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Atividades Agendadas (${atividadesTalhao.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...atividadesTalhao.map((atv) {
+                  final atrasada = atv.estaAtrasada();
+                  final concluida = atv.status == StatusAtividade.concluida;
+                  final cor = concluida
+                      ? const Color(0xFF2E7D32)
+                      : atrasada
+                          ? Colors.red.shade700
+                          : Colors.orange.shade800;
+                  final label = concluida
+                      ? 'Concluída'
+                      : atrasada
+                          ? 'Atrasada (${atv.diasAtraso()}d)'
+                          : 'Agendada';
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    atv.titulo,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                StatusBadge(label: label, color: cor),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${atv.tipo.label} • Prevista: ${AgroFormatters.formatDate(atv.dataPrevista)}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: atrasada
+                                    ? Colors.red.shade800
+                                    : Colors.grey.shade700,
+                                fontWeight: atrasada
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            if (atv.descricao.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                atv.descricao,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ],
+                            if (podeAgendarAtividade && !concluida) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: ElevatedButton.icon(
+                                  onPressed: () async {
+                                    await ctrl.concluirAtividade(atv);
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Atividade concluída com sucesso.',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.check, size: 18),
+                                  label: const Text('Concluir'),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               ],
               if (alertasAtivos.isNotEmpty) ...[
                 const SizedBox(height: 16),

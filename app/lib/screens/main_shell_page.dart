@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/agro_controller.dart';
 import 'alertas_page.dart';
+import 'atividades_page.dart';
 import 'perfil_page.dart';
 import 'propriedades_page.dart';
 import 'talhoes_list_page.dart';
 
-/// Estrutura principal pós-login com navegação por abas e contador de alertas.
 class MainShellPage extends StatefulWidget {
   const MainShellPage({super.key, required this.controller});
 
@@ -25,9 +25,11 @@ class _MainShellPageState extends State<MainShellPage> {
       animation: widget.controller,
       builder: (context, _) {
         final activeAlerts = widget.controller.alertasAtivos.length;
+        final overdueTasks = widget.controller.atividadesAtrasadas.length;
 
         final pages = [
           TalhoesListPage(controller: widget.controller),
+          AtividadesPage(controller: widget.controller),
           AlertasPage(controller: widget.controller),
           PropriedadesPage(controller: widget.controller),
           PerfilPage(controller: widget.controller),
@@ -48,6 +50,19 @@ class _MainShellPageState extends State<MainShellPage> {
                 icon: Icon(Icons.grass_outlined),
                 selectedIcon: Icon(Icons.grass),
                 label: 'Talhões',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: overdueTasks > 0,
+                  label: Text('$overdueTasks'),
+                  child: const Icon(Icons.event_note_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: overdueTasks > 0,
+                  label: Text('$overdueTasks'),
+                  child: const Icon(Icons.event_note),
+                ),
+                label: 'Agenda',
               ),
               NavigationDestination(
                 icon: Badge(

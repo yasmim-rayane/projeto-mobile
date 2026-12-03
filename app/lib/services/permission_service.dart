@@ -8,7 +8,8 @@ enum PermissionAction {
   editarPlantioTalhao('Editar cultura, área e datas de plantio/colheita'),
   atualizarCondicaoTalhao('Atualizar umidade, situação e observações de campo'),
   registrarOcorrencia('Registrar ocorrências em campo'),
-  resolverAlerta('Encerrar/resolver alertas operacionais');
+  resolverAlerta('Encerrar/resolver alertas operacionais'),
+  agendarAtividade('Agendar e concluir atividades de manejo/vistoria');
 
   const PermissionAction(this.descricao);
 
@@ -36,6 +37,7 @@ class PermissionService {
       PermissionAction.atualizarCondicaoTalhao,
       PermissionAction.registrarOcorrencia,
       PermissionAction.resolverAlerta,
+      PermissionAction.agendarAtividade,
     },
     UserRole.produtorRural: {
       PermissionAction.consultarDados,
@@ -44,6 +46,7 @@ class PermissionService {
       PermissionAction.editarPlantioTalhao,
       PermissionAction.atualizarCondicaoTalhao,
       PermissionAction.registrarOcorrencia,
+      PermissionAction.agendarAtividade,
     },
     UserRole.agronomo: {
       PermissionAction.consultarDados,
@@ -52,11 +55,13 @@ class PermissionService {
       PermissionAction.atualizarCondicaoTalhao,
       PermissionAction.registrarOcorrencia,
       PermissionAction.resolverAlerta,
+      PermissionAction.agendarAtividade,
     },
     UserRole.tecnicoAgricola: {
       PermissionAction.consultarDados,
       PermissionAction.atualizarCondicaoTalhao,
       PermissionAction.registrarOcorrencia,
+      PermissionAction.agendarAtividade,
     },
   };
 

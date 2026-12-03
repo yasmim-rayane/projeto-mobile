@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/alerta.dart';
+import '../models/atividade.dart';
 import '../models/clima_info.dart';
 import '../models/propriedade.dart';
 import '../models/registro_campo.dart';
@@ -12,7 +13,6 @@ import '../services/id_generator.dart';
 import '../services/permission_service.dart';
 import '../services/weather_api_service.dart';
 
-/// Opções de ordenação da listagem de talhões.
 enum TalhaoOrdenacao {
   ultimaAtualizacao('Mais recentes'),
   colheitaProxima('Colheita mais próxima'),
@@ -24,7 +24,6 @@ enum TalhaoOrdenacao {
   final String label;
 }
 
-/// Gerenciador de estado central do aplicativo AgroCampo.
 class AgroController extends ChangeNotifier {
   AgroController({
     required this._repository,
@@ -44,6 +43,7 @@ class AgroController extends ChangeNotifier {
   List<Talhao> _talhoes = [];
   List<RegistroCampo> _registros = [];
   List<Alerta> _alertas = [];
+  List<Atividade> _atividades = [];
 
   final Map<String, ClimaInfo> _climaPorPropriedade = {};
   final Map<String, String> _climaErroPorPropriedade = {};
@@ -60,6 +60,14 @@ class AgroController extends ChangeNotifier {
   List<Talhao> get talhoes => List.unmodifiable(_talhoes);
   List<RegistroCampo> get registros => List.unmodifiable(_registros);
   List<Alerta> get alertas => List.unmodifiable(_alertas);
+  List<Atividade> get atividades => List.unmodifiable(_atividades);
+
+  List<Atividade> get atividadesPendentes => _atividades
+      .where((a) => a.status == StatusAtividade.pendente)
+      .toList(growable: false);
+
+  List<Atividade> get atividadesAtrasadas =>
+      _atividades.where((a) => a.estaAtrasada()).toList(growable: false);
 
   List<Alerta> get alertasAtivos =>
       _alertas.where((a) => a.ativo).toList(growable: false);
@@ -97,6 +105,12 @@ class AgroController extends ChangeNotifier {
     return null;
   }
 
+  List<Atividade> atividadesDoTalhao(String talhaoId) {
+    final list = _atividades.where((a) => a.talhaoId == talhaoId).toList();
+    list.sort((a, b) => a.dataPrevista.compareTo(b.dataPrevista));
+    return list;
+  }
+
   List<RegistroCampo> registrosDoTalhao(String talhaoId) {
     final list = _registros.where((r) => r.talhaoId == talhaoId).toList();
     list.sort((a, b) => b.criadoEm.compareTo(a.criadoEm));
@@ -122,7 +136,6 @@ class AgroController extends ChangeNotifier {
   bool carregandoClimaDaPropriedade(String propriedadeId) =>
       _carregandoClima.contains(propriedadeId);
 
-  /// Filtra e ordena os talhões conforme critérios da tela principal.
   List<Talhao> filtrarTalhoes({
     String busca = '',
     String? propriedadeId,
@@ -181,7 +194,6 @@ class AgroController extends ChangeNotifier {
     return filtrados;
   }
 
-  /// Inicializa sessão salva e carrega os dados da fazenda.
   Future<void> init() async {
     _isInitializing = true;
     _errorMessage = null;
@@ -237,6 +249,7 @@ class AgroController extends ChangeNotifier {
     _talhoes = [];
     _registros = [];
     _alertas = [];
+    _atividades = [];
     _climaPorPropriedade.clear();
     _climaErroPorPropriedade.clear();
     _errorMessage = null;
@@ -266,36 +279,112 @@ class AgroController extends ChangeNotifier {
     _talhoes = snapshot.talhoes;
     _registros = snapshot.registros;
     _alertas = snapshot.alertas;
-    await _reavaliarTodosTalhoes();
+    _atividades = snapshot.atividades;
+    await _reavaliarTodosTalhoes(user);
   }
 
-  Future<void> _reavaliarTodosTalhoes() async {
+  Future<void> _reavaliarTodosTalhoes(AppUser user) async {
     final novos = <Alerta>[];
     final resolvidos = <String>[];
+    bool mudouTalhao = false;
+
     for (final t in _talhoes) {
       final eval = AlertEngine.avaliar(
         talhao: t,
         alertasExistentes: [..._alertas, ...novos],
+        atividadesDoTalhao: atividadesDoTalhao(t.id),
       );
       novos.addAll(eval.novosAlertas);
       resolvidos.addAll(eval.alertasResolvidosIds);
+
+      if (eval.deveColocarEmAtencao && t.situacao == SituacaoTalhao.saudavel) {
+        final atualizado = t.copyWith(
+          situacao: SituacaoTalhao.atencao,
+          ultimaAtualizacao: DateTime.now(),
+        );
+        await _repository.saveTalhao(
+          user: user,
+          talhao: atualizado,
+          isUpdate: true,
+        );
+        mudouTalhao = true;
+      }
     }
 
-    if (novos.isNotEmpty || resolvidos.isNotEmpty) {
+    if (novos.isNotEmpty || resolvidos.isNotEmpty || mudouTalhao) {
       await _repository.sincronizarAlertas(
         novosAlertas: novos,
         alertasResolvidosIds: resolvidos,
       );
-      final user = _currentUser;
-      if (user != null) {
-        final updated = await _repository.loadAll(user);
-        _alertas = updated.alertas;
-      }
+      final updated = await _repository.loadAll(user);
+      _talhoes = updated.talhoes;
+      _alertas = updated.alertas;
+      _atividades = updated.atividades;
     }
   }
 
-  /// Tenta resolver coordenadas reais via Open-Meteo Geocoding API ao cadastrar
-  /// ou atualizar uma propriedade.
+  Future<void> agendarAtividade({
+    required Talhao talhao,
+    required TipoAtividade tipo,
+    required String titulo,
+    required String descricao,
+    required DateTime dataPrevista,
+  }) async {
+    final user = _requireUser();
+    await _runBusy(() async {
+      final atividade = Atividade(
+        id: IdGenerator.uuidV4(),
+        talhaoId: talhao.id,
+        propriedadeId: talhao.propriedadeId,
+        tipo: tipo,
+        titulo: titulo.trim(),
+        descricao: descricao.trim(),
+        dataPrevista: dataPrevista,
+        status: StatusAtividade.pendente,
+        criadoPor: user.id,
+        criadoEm: DateTime.now(),
+      );
+      await _repository.saveAtividade(user: user, atividade: atividade);
+      await _loadSnapshot(user);
+    });
+  }
+
+  Future<void> concluirAtividade(Atividade atividade) async {
+    final user = _requireUser();
+    await _runBusy(() async {
+      await _repository.concluirAtividade(user: user, atividade: atividade);
+
+      final talhao = talhaoPorId(atividade.talhaoId);
+      if (talhao != null) {
+        final agora = DateTime.now();
+        final registro = RegistroCampo(
+          id: IdGenerator.uuidV4(),
+          talhaoId: talhao.id,
+          propriedadeId: talhao.propriedadeId,
+          tipo: TipoRegistroCampo.condicao,
+          titulo: 'Atividade concluída: ${atividade.titulo}',
+          descricao: '${atividade.tipo.label}'
+              '${atividade.descricao.isNotEmpty ? ' • ${atividade.descricao}' : ''}',
+          umidadeRegistrada: talhao.umidade,
+          situacaoRegistrada: talhao.situacao,
+          autorNome: user.nome,
+          autorPerfil: user.perfil,
+          criadoEm: agora,
+        );
+
+        await _repository.registrarEventoCampo(
+          user: user,
+          talhaoAtualizado: talhao.copyWith(ultimaAtualizacao: agora),
+          registro: registro,
+          novosAlertas: const [],
+          alertasResolvidosIds: const [],
+        );
+      }
+
+      await _loadSnapshot(user);
+    });
+  }
+
   Future<GeoCoordinates?> buscarCoordenadasMunicipio(
     String municipio,
     String estado,
@@ -396,6 +485,7 @@ class AgroController extends ChangeNotifier {
       final eval = AlertEngine.avaliar(
         talhao: saved,
         alertasExistentes: _alertas,
+        atividadesDoTalhao: atividadesDoTalhao(saved.id),
         novoRegistro: registroPlantio,
         referencia: agora,
       );
@@ -449,6 +539,7 @@ class AgroController extends ChangeNotifier {
       final eval = AlertEngine.avaliar(
         talhao: atualizado,
         alertasExistentes: _alertas,
+        atividadesDoTalhao: atividadesDoTalhao(talhao.id),
         novoRegistro: registro,
         referencia: agora,
       );
@@ -507,6 +598,7 @@ class AgroController extends ChangeNotifier {
       final eval = AlertEngine.avaliar(
         talhao: atualizado,
         alertasExistentes: _alertas,
+        atividadesDoTalhao: atividadesDoTalhao(talhao.id),
         novoRegistro: registro,
         referencia: agora,
       );
@@ -531,7 +623,6 @@ class AgroController extends ChangeNotifier {
     });
   }
 
-  /// Consulta condições climáticas reais via API Open-Meteo para a propriedade.
   Future<void> carregarClimaPropriedade(
     Propriedade propriedade, {
     bool force = false,

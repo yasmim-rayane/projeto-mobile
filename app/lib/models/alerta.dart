@@ -5,7 +5,8 @@ enum RegraAlerta {
   umidadeBaixa('umidade_baixa', 'Umidade Abaixo do Limite'),
   ocorrenciaPragaDoenca('ocorrencia_praga_doenca', 'Praga ou Doença'),
   proximidadeColheita('proximidade_colheita', 'Proximidade da Colheita'),
-  colheitaAtrasada('colheita_atrasada', 'Colheita em Atraso');
+  colheitaAtrasada('colheita_atrasada', 'Colheita em Atraso'),
+  atividadeAtrasada('atividade_atrasada', 'Atividade Atrasada');
 
   const RegraAlerta(this.apiValue, this.label);
 

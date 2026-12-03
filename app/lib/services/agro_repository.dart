@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../models/alerta.dart';
+import '../models/atividade.dart';
 import '../models/propriedade.dart';
 import '../models/registro_campo.dart';
 import '../models/talhao.dart';
@@ -11,37 +12,35 @@ import '../models/usuario.dart';
 import 'id_generator.dart';
 import 'permission_service.dart';
 
-/// Conjunto completo de dados carregados para o painel agrícola.
+typedef JsonMap = Map<String, dynamic>;
+
 class AgroSnapshot {
   const AgroSnapshot({
     required this.propriedades,
     required this.talhoes,
     required this.registros,
     required this.alertas,
+    this.atividades = const [],
   });
 
   final List<Propriedade> propriedades;
   final List<Talhao> talhoes;
   final List<RegistroCampo> registros;
   final List<Alerta> alertas;
+  final List<Atividade> atividades;
 }
 
-/// Exceção amigável para falhas de autenticação ou persistência.
 class RepositoryException implements Exception {
   RepositoryException(this.message);
-
   final String message;
-
   @override
   String toString() => message;
 }
 
-/// Indica que a conta foi criada com sucesso e aguarda confirmação de e-mail.
 class EmailConfirmationRequiredException extends RepositoryException {
   EmailConfirmationRequiredException(super.message);
 }
 
-/// Contrato único para persistência remota (Supabase) ou fallback local persistido.
 abstract class AgroRepository {
   bool get isRemote;
 
@@ -75,6 +74,16 @@ abstract class AgroRepository {
     required bool isUpdate,
   });
 
+  Future<void> saveAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  });
+
+  Future<void> concluirAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  });
+
   Future<void> registrarEventoCampo({
     required AppUser user,
     required Talhao talhaoAtualizado,
@@ -94,7 +103,6 @@ abstract class AgroRepository {
   });
 }
 
-/// Implementação conectada ao Supabase (Auth + PostgREST com RLS ativo).
 class SupabaseAgroRepository implements AgroRepository {
   SupabaseAgroRepository({
     required this.baseUrl,
@@ -132,12 +140,11 @@ class SupabaseAgroRepository implements AgroRepository {
     if (raw == null || raw.isEmpty) return null;
 
     try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = jsonDecode(raw) as JsonMap;
       _accessToken = decoded['access_token']?.toString();
-      final userMap = decoded['user'] as Map<String, dynamic>?;
+      final userMap = decoded['user'] as JsonMap?;
       if (_accessToken == null || userMap == null) return null;
 
-      // Valida sessão ativa junto ao endpoint /auth/v1/user.
       final res = await _client.get(
         Uri.parse('$_cleanBaseUrl/auth/v1/user'),
         headers: _headers(),
@@ -173,15 +180,15 @@ class SupabaseAgroRepository implements AgroRepository {
           fallback: 'E-mail ou senha inválidos.'));
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = jsonDecode(response.body) as JsonMap;
     _accessToken = data['access_token']?.toString();
-    final authUser = data['user'] as Map<String, dynamic>?;
+    final authUser = data['user'] as JsonMap?;
     final userId = authUser?['id']?.toString() ?? '';
 
     final perfil = await _fetchOrCreatePerfil(
       userId: userId,
       email: email.trim(),
-      metadata: authUser?['user_metadata'] as Map<String, dynamic>?,
+      metadata: authUser?['user_metadata'] as JsonMap?,
     );
 
     _currentUser = perfil;
@@ -215,9 +222,9 @@ class SupabaseAgroRepository implements AgroRepository {
           fallback: 'Não foi possível concluir o cadastro.'));
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = jsonDecode(response.body) as JsonMap;
     final token = data['access_token']?.toString();
-    final userObj = (data['user'] as Map<String, dynamic>?) ?? data;
+    final userObj = (data['user'] as JsonMap?) ?? data;
     final userId = userObj['id']?.toString() ?? '';
 
     if (token == null || token.isEmpty) {
@@ -243,7 +250,7 @@ class SupabaseAgroRepository implements AgroRepository {
   Future<AppUser> _fetchOrCreatePerfil({
     required String userId,
     required String email,
-    Map<String, dynamic>? metadata,
+    JsonMap? metadata,
   }) async {
     final uri = Uri.parse(
       '$_cleanBaseUrl/rest/v1/perfis?id=eq.$userId&select=*',
@@ -252,7 +259,7 @@ class SupabaseAgroRepository implements AgroRepository {
     if (res.statusCode == 200) {
       final list = jsonDecode(res.body) as List<dynamic>;
       if (list.isNotEmpty) {
-        return AppUser.fromMap(list.first as Map<String, dynamic>);
+        return AppUser.fromMap(list.first as JsonMap);
       }
     }
 
@@ -306,16 +313,12 @@ class SupabaseAgroRepository implements AgroRepository {
   Future<AgroSnapshot> loadAll(AppUser user) async {
     PermissionService.ensureAllowed(user.perfil, PermissionAction.consultarDados);
 
-    final propsFuture = _getList('propriedades?order=criado_em.desc');
-    final talhoesFuture = _getList('talhoes?order=ultima_atualizacao.desc');
-    final regFuture = _getList('registros_campo?order=criado_em.desc');
-    final alertasFuture = _getList('alertas?order=criado_em.desc');
-
     final results = await Future.wait([
-      propsFuture,
-      talhoesFuture,
-      regFuture,
-      alertasFuture,
+      _getList('propriedades?order=criado_em.desc'),
+      _getList('talhoes?order=ultima_atualizacao.desc'),
+      _getList('registros_campo?order=criado_em.desc'),
+      _getList('alertas?order=criado_em.desc'),
+      _getList('atividades?order=data_prevista.asc'),
     ]);
 
     return AgroSnapshot(
@@ -323,10 +326,11 @@ class SupabaseAgroRepository implements AgroRepository {
       talhoes: results[1].map(Talhao.fromMap).toList(),
       registros: results[2].map(RegistroCampo.fromMap).toList(),
       alertas: results[3].map(Alerta.fromMap).toList(),
+      atividades: results[4].map(Atividade.fromMap).toList(),
     );
   }
 
-  Future<List<Map<String, dynamic>>> _getList(String path) async {
+  Future<List<JsonMap>> _getList(String path) async {
     final res = await _client.get(
       Uri.parse('$_cleanBaseUrl/rest/v1/$path'),
       headers: _headers(),
@@ -337,7 +341,7 @@ class SupabaseAgroRepository implements AgroRepository {
       );
     }
     final list = jsonDecode(res.body) as List<dynamic>;
-    return list.cast<Map<String, dynamic>>();
+    return list.cast<JsonMap>();
   }
 
   @override
@@ -363,7 +367,7 @@ class SupabaseAgroRepository implements AgroRepository {
       _ensureSuccess(res, 'Erro ao atualizar propriedade.');
       final list = jsonDecode(res.body) as List<dynamic>;
       return list.isNotEmpty
-          ? Propriedade.fromMap(list.first as Map<String, dynamic>)
+          ? Propriedade.fromMap(list.first as JsonMap)
           : propriedade;
     }
 
@@ -378,7 +382,7 @@ class SupabaseAgroRepository implements AgroRepository {
     _ensureSuccess(res, 'Erro ao cadastrar propriedade.');
     final list = jsonDecode(res.body) as List<dynamic>;
     return list.isNotEmpty
-        ? Propriedade.fromMap(list.first as Map<String, dynamic>)
+        ? Propriedade.fromMap(list.first as JsonMap)
         : propriedade;
   }
 
@@ -407,7 +411,7 @@ class SupabaseAgroRepository implements AgroRepository {
       _ensureSuccess(res, 'Erro ao atualizar talhão.');
       final list = jsonDecode(res.body) as List<dynamic>;
       return list.isNotEmpty
-          ? Talhao.fromMap(list.first as Map<String, dynamic>)
+          ? Talhao.fromMap(list.first as JsonMap)
           : talhao;
     }
 
@@ -422,8 +426,46 @@ class SupabaseAgroRepository implements AgroRepository {
     _ensureSuccess(res, 'Erro ao cadastrar talhão.');
     final list = jsonDecode(res.body) as List<dynamic>;
     return list.isNotEmpty
-        ? Talhao.fromMap(list.first as Map<String, dynamic>)
+        ? Talhao.fromMap(list.first as JsonMap)
         : talhao;
+  }
+
+  @override
+  Future<void> saveAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final res = await _client.post(
+      Uri.parse('$_cleanBaseUrl/rest/v1/atividades'),
+      headers: _headers(),
+      body: jsonEncode(atividade.toMap()),
+    );
+    _ensureSuccess(res, 'Erro ao agendar atividade.');
+  }
+
+  @override
+  Future<void> concluirAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final res = await _client.patch(
+      Uri.parse('$_cleanBaseUrl/rest/v1/atividades?id=eq.${atividade.id}'),
+      headers: _headers(),
+      body: jsonEncode({
+        'status': StatusAtividade.concluida.apiValue,
+        'concluida_em': DateTime.now().toUtc().toIso8601String(),
+        'concluida_por': '${user.nome} (${user.perfil.label})',
+      }),
+    );
+    _ensureSuccess(res, 'Erro ao concluir atividade.');
   }
 
   @override
@@ -441,7 +483,6 @@ class SupabaseAgroRepository implements AgroRepository {
     };
     PermissionService.ensureAllowed(user.perfil, requiredAction);
 
-    // 1. Atualiza estado do talhão
     final talhaoRes = await _client.patch(
       Uri.parse('$_cleanBaseUrl/rest/v1/talhoes?id=eq.${talhaoAtualizado.id}'),
       headers: _headers(),
@@ -449,7 +490,6 @@ class SupabaseAgroRepository implements AgroRepository {
     );
     _ensureSuccess(talhaoRes, 'Erro ao atualizar estado do talhão.');
 
-    // 2. Insere registro no histórico
     final regRes = await _client.post(
       Uri.parse('$_cleanBaseUrl/rest/v1/registros_campo'),
       headers: _headers(),
@@ -457,7 +497,6 @@ class SupabaseAgroRepository implements AgroRepository {
     );
     _ensureSuccess(regRes, 'Erro ao gravar histórico de campo.');
 
-    // 3. Sincroniza alertas gerados/sanados automaticamente
     await sincronizarAlertas(
       novosAlertas: novosAlertas,
       alertasResolvidosIds: alertasResolvidosIds,
@@ -519,7 +558,7 @@ class SupabaseAgroRepository implements AgroRepository {
   String _extractSupabaseError(String body, {required String fallback}) {
     try {
       final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
+      if (decoded is JsonMap) {
         return decoded['msg']?.toString() ??
             decoded['message']?.toString() ??
             decoded['error_description']?.toString() ??
@@ -530,8 +569,6 @@ class SupabaseAgroRepository implements AgroRepository {
   }
 }
 
-/// Implementação local persistida (SharedPreferences) utilizada apenas quando
-/// credenciais do Supabase não estão configuradas em tempo de execução.
 class LocalAgroRepository implements AgroRepository {
   LocalAgroRepository();
 
@@ -541,18 +578,20 @@ class LocalAgroRepository implements AgroRepository {
   @override
   bool get isRemote => false;
 
-  Future<Map<String, dynamic>> _loadDb() async {
+  Future<JsonMap> _loadDb() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     if (raw != null && raw.isNotEmpty) {
-      return jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = jsonDecode(raw) as JsonMap;
+      decoded.putIfAbsent('atividades', () => <dynamic>[]);
+      return decoded;
     }
     final seeded = _createInitialSeedData();
     await prefs.setString(_storageKey, jsonEncode(seeded));
     return seeded;
   }
 
-  Future<void> _saveDb(Map<String, dynamic> db) async {
+  Future<void> _saveDb(JsonMap db) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, jsonEncode(db));
   }
@@ -564,7 +603,7 @@ class LocalAgroRepository implements AgroRepository {
     final raw = prefs.getString(_currentUserKey);
     if (raw == null || raw.isEmpty) return null;
     try {
-      return AppUser.fromMap(jsonDecode(raw) as Map<String, dynamic>);
+      return AppUser.fromMap(jsonDecode(raw) as JsonMap);
     } catch (_) {
       return null;
     }
@@ -576,10 +615,10 @@ class LocalAgroRepository implements AgroRepository {
     required String senha,
   }) async {
     final db = await _loadDb();
-    final users = (db['users'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final users = (db['users'] as List<dynamic>).cast<JsonMap>();
     final emailLower = email.trim().toLowerCase();
 
-    final match = users.cast<Map<String, dynamic>?>().firstWhere(
+    final match = users.cast<JsonMap?>().firstWhere(
           (u) =>
               u!['email'].toString().toLowerCase() == emailLower &&
               u['senha'].toString() == senha,
@@ -604,7 +643,7 @@ class LocalAgroRepository implements AgroRepository {
     required UserRole perfil,
   }) async {
     final db = await _loadDb();
-    final users = (db['users'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final users = (db['users'] as List<dynamic>).cast<JsonMap>();
     final emailLower = email.trim().toLowerCase();
 
     final exists = users.any(
@@ -644,34 +683,41 @@ class LocalAgroRepository implements AgroRepository {
     final db = await _loadDb();
 
     final propriedades = (db['propriedades'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
+        .cast<JsonMap>()
         .map(Propriedade.fromMap)
         .toList()
       ..sort((a, b) => b.criadoEm.compareTo(a.criadoEm));
 
     final talhoes = (db['talhoes'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
+        .cast<JsonMap>()
         .map(Talhao.fromMap)
         .toList()
       ..sort((a, b) => b.ultimaAtualizacao.compareTo(a.ultimaAtualizacao));
 
     final registros = (db['registros'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
+        .cast<JsonMap>()
         .map(RegistroCampo.fromMap)
         .toList()
       ..sort((a, b) => b.criadoEm.compareTo(a.criadoEm));
 
     final alertas = (db['alertas'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
+        .cast<JsonMap>()
         .map(Alerta.fromMap)
         .toList()
       ..sort((a, b) => b.criadoEm.compareTo(a.criadoEm));
+
+    final atividades = (db['atividades'] as List<dynamic>)
+        .cast<JsonMap>()
+        .map(Atividade.fromMap)
+        .toList()
+      ..sort((a, b) => a.dataPrevista.compareTo(b.dataPrevista));
 
     return AgroSnapshot(
       propriedades: propriedades,
       talhoes: talhoes,
       registros: registros,
       alertas: alertas,
+      atividades: atividades,
     );
   }
 
@@ -687,8 +733,7 @@ class LocalAgroRepository implements AgroRepository {
     );
 
     final db = await _loadDb();
-    final list =
-        (db['propriedades'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final list = (db['propriedades'] as List<dynamic>).cast<JsonMap>();
 
     if (isUpdate) {
       final index = list.indexWhere((p) => p['id'] == propriedade.id);
@@ -719,7 +764,7 @@ class LocalAgroRepository implements AgroRepository {
     );
 
     final db = await _loadDb();
-    final list = (db['talhoes'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final list = (db['talhoes'] as List<dynamic>).cast<JsonMap>();
     if (isUpdate) {
       final index = list.indexWhere((t) => t['id'] == talhao.id);
       if (index >= 0) {
@@ -732,6 +777,41 @@ class LocalAgroRepository implements AgroRepository {
     }
     await _saveDb(db);
     return talhao;
+  }
+
+  @override
+  Future<void> saveAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final db = await _loadDb();
+    final list = (db['atividades'] as List<dynamic>).cast<JsonMap>();
+    list.add(atividade.toMap());
+    await _saveDb(db);
+  }
+
+  @override
+  Future<void> concluirAtividade({
+    required AppUser user,
+    required Atividade atividade,
+  }) async {
+    PermissionService.ensureAllowed(
+      user.perfil,
+      PermissionAction.agendarAtividade,
+    );
+    final db = await _loadDb();
+    final list = (db['atividades'] as List<dynamic>).cast<JsonMap>();
+    final index = list.indexWhere((a) => a['id'] == atividade.id);
+    if (index >= 0) {
+      list[index]['status'] = StatusAtividade.concluida.apiValue;
+      list[index]['concluida_em'] = DateTime.now().toUtc().toIso8601String();
+      list[index]['concluida_por'] = '${user.nome} (${user.perfil.label})';
+      await _saveDb(db);
+    }
   }
 
   @override
@@ -750,15 +830,13 @@ class LocalAgroRepository implements AgroRepository {
     PermissionService.ensureAllowed(user.perfil, requiredAction);
 
     final db = await _loadDb();
-    final talhoes =
-        (db['talhoes'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final talhoes = (db['talhoes'] as List<dynamic>).cast<JsonMap>();
     final tIndex = talhoes.indexWhere((t) => t['id'] == talhaoAtualizado.id);
     if (tIndex >= 0) {
       talhoes[tIndex] = talhaoAtualizado.toMap();
     }
 
-    final registros =
-        (db['registros'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final registros = (db['registros'] as List<dynamic>).cast<JsonMap>();
     registros.add(registro.toMap(autorId: user.id));
 
     await _applyAlertChanges(db, novosAlertas, alertasResolvidosIds);
@@ -777,12 +855,11 @@ class LocalAgroRepository implements AgroRepository {
   }
 
   Future<void> _applyAlertChanges(
-    Map<String, dynamic> db,
+    JsonMap db,
     List<Alerta> novosAlertas,
     List<String> alertasResolvidosIds,
   ) async {
-    final alertas =
-        (db['alertas'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final alertas = (db['alertas'] as List<dynamic>).cast<JsonMap>();
     for (final novo in novosAlertas) {
       alertas.add(novo.toMap());
     }
@@ -803,8 +880,7 @@ class LocalAgroRepository implements AgroRepository {
   }) async {
     PermissionService.ensureAllowed(user.perfil, PermissionAction.resolverAlerta);
     final db = await _loadDb();
-    final alertas =
-        (db['alertas'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final alertas = (db['alertas'] as List<dynamic>).cast<JsonMap>();
     final index = alertas.indexWhere((a) => a['id'] == alertaId);
     if (index >= 0) {
       alertas[index]['ativo'] = false;
@@ -814,9 +890,7 @@ class LocalAgroRepository implements AgroRepository {
     }
   }
 
-  /// Cria contas de demonstração para os 4 perfis e 1 cenário inicial coerente
-  /// para facilitar testes de campo logo após abrir o aplicativo.
-  Map<String, dynamic> _createInitialSeedData() {
+  JsonMap _createInitialSeedData() {
     final agora = DateTime.now();
     const gestorId = '11111111-1111-4111-8111-111111111111';
     const propId = '22222222-2222-4222-8222-222222222222';
@@ -902,66 +976,13 @@ class LocalAgroRepository implements AgroRepository {
           criadoPor: gestorId,
         ).toMap(),
       ],
-      'registros': [
-        RegistroCampo(
-          id: '44444444-4444-4444-8444-444444444441',
-          talhaoId: talhao1Id,
-          propriedadeId: propId,
-          tipo: TipoRegistroCampo.plantio,
-          titulo: 'Plantio inicial de Soja',
-          descricao: 'Semeadura direta concluída em 45 ha.',
-          umidadeRegistrada: 56.0,
-          situacaoRegistrada: SituacaoTalhao.saudavel,
-          autorNome: 'Helena Gestora',
-          autorPerfil: UserRole.gestorPropriedade,
-          criadoEm: plantioT1,
-        ).toMap(autorId: gestorId),
-        RegistroCampo(
-          id: '44444444-4444-4444-8444-444444444442',
-          talhaoId: talhao2Id,
-          propriedadeId: propId,
-          tipo: TipoRegistroCampo.condicao,
-          titulo: 'Leitura de umidade em campo',
-          descricao: 'Umidade do solo caiu para 28%.',
-          umidadeRegistrada: 28.0,
-          situacaoRegistrada: SituacaoTalhao.critico,
-          autorNome: 'Lucas Técnico',
-          autorPerfil: UserRole.tecnicoAgricola,
-          criadoEm: agora.subtract(const Duration(hours: 2)),
-        ).toMap(),
-      ],
-      'alertas': [
-        Alerta(
-          id: '55555555-5555-4555-8555-555555555551',
-          talhaoId: talhao1Id,
-          propriedadeId: propId,
-          regra: RegraAlerta.proximidadeColheita,
-          severidade: Severidade.media,
-          titulo: 'Colheita próxima em Talhão A1 - Norte',
-          mensagem: 'Faltam 4 dia(s) para a colheita prevista de Soja.',
-          parametroDisparo: 'Prazo restante: 4 dia(s) (janela <= 7 dias)',
-          ativo: true,
-          criadoEm: agora.subtract(const Duration(hours: 6)),
-        ).toMap(),
-        Alerta(
-          id: '55555555-5555-4555-8555-555555555552',
-          talhaoId: talhao2Id,
-          propriedadeId: propId,
-          regra: RegraAlerta.umidadeBaixa,
-          severidade: Severidade.media,
-          titulo: 'Umidade baixa em Talhão B2 - Várzea',
-          mensagem:
-              'A cultura Milho atingiu 28.0% de umidade, abaixo do mínimo operacional de 35%. Avaliar irrigação.',
-          parametroDisparo: 'Umidade atual: 28.0% (< 35%)',
-          ativo: true,
-          criadoEm: agora.subtract(const Duration(hours: 2)),
-        ).toMap(),
-      ],
+      'registros': [],
+      'alertas': [],
+      'atividades': [],
     };
   }
 }
 
-/// Fábrica simples para instanciar o repositório configurado no ambiente.
 AgroRepository createDefaultRepository() {
   if (AppConfig.hasSupabaseConfig) {
     return SupabaseAgroRepository(
@@ -971,4 +992,3 @@ AgroRepository createDefaultRepository() {
   }
   return LocalAgroRepository();
 }
-

@@ -1,35 +1,29 @@
 import '../models/alerta.dart';
+import '../models/atividade.dart';
 import '../models/registro_campo.dart';
 import '../models/talhao.dart';
 import 'id_generator.dart';
 
-/// Resultado da avaliação automática das regras de negócio sobre um talhão.
 class AlertEvaluationResult {
   const AlertEvaluationResult({
     required this.novosAlertas,
     required this.alertasResolvidosIds,
+    this.deveColocarEmAtencao = false,
   });
 
   final List<Alerta> novosAlertas;
   final List<String> alertasResolvidosIds;
+  final bool deveColocarEmAtencao;
 }
 
-/// Motor determinístico de geração e atualização automática de alertas.
-///
-/// Regras implementadas com base nos exemplos do edital (p. 3):
-/// 1. Umidade do solo abaixo de [umidadeLimiteMinimo] (35%).
-/// 2. Ocorrência de praga ou doença registrada em campo.
-/// 3. Proximidade da colheita ([diasProximidadeColheita] = 7 dias) ou atraso
-///    para talhões ainda não colhidos.
 class AlertEngine {
   static const double umidadeLimiteMinimo = 35.0;
   static const int diasProximidadeColheita = 7;
 
-  /// Avalia o estado atual de [talhao] (e eventual [novoRegistro]) contra os
-  /// [alertasExistentes] para evitar duplicidades e resolver pendências sanadas.
   static AlertEvaluationResult avaliar({
     required Talhao talhao,
     required List<Alerta> alertasExistentes,
+    List<Atividade> atividadesDoTalhao = const [],
     RegistroCampo? novoRegistro,
     DateTime? referencia,
   }) {
@@ -40,6 +34,7 @@ class AlertEngine {
 
     final novos = <Alerta>[];
     final resolvidosIds = <String>[];
+    bool colocarEmAtencao = false;
 
     bool possuiAtivo(RegraAlerta regra) =>
         ativosDoTalhao.any((a) => a.regra == regra);
@@ -50,7 +45,7 @@ class AlertEngine {
       }
     }
 
-    // Regra 1: Umidade abaixo do limite mínimo (apenas para talhões não colhidos)
+    // Regra 1: Umidade abaixo do limite mínimo
     if (talhao.situacao != SituacaoTalhao.colhido &&
         talhao.umidade < umidadeLimiteMinimo) {
       if (!possuiAtivo(RegraAlerta.umidadeBaixa)) {
@@ -76,7 +71,7 @@ class AlertEngine {
       marcarResolvido(RegraAlerta.umidadeBaixa);
     }
 
-    // Regra 2: Ocorrência de praga ou doença registrada no talhão
+    // Regra 2: Ocorrência de praga ou doença
     if (novoRegistro != null &&
         novoRegistro.tipo == TipoRegistroCampo.ocorrencia &&
         (novoRegistro.categoriaOcorrencia == CategoriaOcorrencia.praga ||
@@ -101,7 +96,7 @@ class AlertEngine {
       );
     }
 
-    // Regra 3: Proximidade ou atraso na previsão de colheita
+    // Regra 3: Proximidade ou atraso na colheita
     if (talhao.situacao == SituacaoTalhao.colhido) {
       marcarResolvido(RegraAlerta.proximidadeColheita);
       marcarResolvido(RegraAlerta.colheitaAtrasada);
@@ -154,10 +149,42 @@ class AlertEngine {
       }
     }
 
+    // Regra 4: Atividades agendadas em atraso -> coloca talhão em Atenção e gera alerta
+    final atrasadas =
+        atividadesDoTalhao.where((a) => a.estaAtrasada(agora)).toList();
+    if (atrasadas.isNotEmpty) {
+      if (talhao.situacao == SituacaoTalhao.saudavel) {
+        colocarEmAtencao = true;
+      }
+      if (!possuiAtivo(RegraAlerta.atividadeAtrasada)) {
+        final primeira = atrasadas.first;
+        final diasAtraso = primeira.diasAtraso(agora);
+        novos.add(
+          Alerta(
+            id: IdGenerator.uuidV4(),
+            talhaoId: talhao.id,
+            propriedadeId: talhao.propriedadeId,
+            regra: RegraAlerta.atividadeAtrasada,
+            severidade: diasAtraso >= 3 ? Severidade.alta : Severidade.media,
+            titulo: 'Atividade atrasada em ${talhao.identificacao}',
+            mensagem: atrasadas.length == 1
+                ? 'A atividade "${primeira.titulo}" (${primeira.tipo.label}) está atrasada há $diasAtraso dia(s).'
+                : 'Existem ${atrasadas.length} atividades pendentes em atraso neste talhão (ex.: "${primeira.titulo}").',
+            parametroDisparo:
+                '${atrasadas.length} atividade(s) vencida(s) | Maior atraso: $diasAtraso dia(s)',
+            ativo: true,
+            criadoEm: agora,
+          ),
+        );
+      }
+    } else {
+      marcarResolvido(RegraAlerta.atividadeAtrasada);
+    }
+
     return AlertEvaluationResult(
       novosAlertas: novos,
       alertasResolvidosIds: resolvidosIds,
+      deveColocarEmAtencao: colocarEmAtencao,
     );
   }
 }
-
